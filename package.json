@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "bin": {
+    "bucket": "dist/cli/bucket.js",
     "bucket-agent": "dist/index.js"
   },
   "scripts": {

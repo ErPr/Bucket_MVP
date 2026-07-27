@@ -10,11 +10,12 @@ notes to it from your phone via Telegram. It genuinely consumes the content
 a linked wiki nightly, and answers questions from your own collection.
 
 > **Status: under construction.** Building milestone by milestone per
-> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M5 complete**
-> — capture (links, voice, screenshots, reels), plain-language commands,
-> cited Q&A, and the librarian: nightly (03:30 local) + on-demand `refine`
-> weaves captures into wiki entity pages with [[wikilinks]] and Sources,
-> maintains Home.md as the map of content, and reports one line.
+> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M6 complete**
+> — the product shell is in: guided installer, `bucket init` wizard with
+> live credential validation, `--harden` as a separate confirmed step,
+> doctor/status/backup/restore/update/uninstall, Obsidian watcher script
+> generators, and the friend-facing [SETUP-GUIDE.md](SETUP-GUIDE.md).
+> Remaining: M7 polish (log rotation, chaos tests, final acceptance).
 
 ## Layout
 
@@ -34,9 +35,11 @@ src/
   pipeline/           classify · fetch-web (readability) · fetch-video (yt-dlp+frames)
                       transcribe (whisper.cpp) · vision · summarize-file
   store/              markdown store: append-only categories + living wiki pages
+  cli/                bucket CLI: init wizard, validate, doctor, backup, watchers
+install.sh            root installer: packages, security, app, media stack, --harden
 fixtures/             HTML article, injection page, mp4 clip, ogg voice, png — offline tests
 deploy/
-  bucket-agent.service  systemd user unit (installed by `bucket init`, M6)
+  bucket-agent.service  systemd user unit template (init writes the real one)
 reference/            reference-only artifacts (mined for behavior, never shipped)
 ```
 
@@ -59,9 +62,21 @@ actual summarization.
 
 ## Install (end users)
 
-The guided installer and `bucket init` wizard arrive in M6. The target:
-a fresh Ubuntu 24.04 VPS to first capture in ~15 minutes, no files edited
-by hand. See §10 of the spec.
+Full walkthrough for non-technical users: **[SETUP-GUIDE.md](SETUP-GUIDE.md)**.
+The short version, on a fresh Ubuntu 24.04 VPS as root:
+
+```bash
+curl -fsSL <RAW-URL>/install.sh -o install.sh
+sha256sum install.sh          # verify against the published checksum
+bash install.sh               # packages, security, app, whisper, yt-dlp
+sudo -iu bucket bucket init   # secrets (live-validated), categories, service
+```
+
+`install.sh` is idempotent (safe to re-run), supports `--dry-run`, and asks
+for no secrets. SSH key-only lockdown is a separate, explicit
+`sudo bash install.sh --harden` that refuses to run until key login is
+confirmed. Lifecycle: `bucket doctor · status · backup · restore · update ·
+uninstall`.
 
 ## Dependencies
 

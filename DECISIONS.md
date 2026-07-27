@@ -129,6 +129,25 @@ librarian to them — verified by hash in tests). Model-proposed page names
 that are path-like, reserved (Home, _*), or empty are silently skipped;
 Home and _state are written by the librarian itself.
 
+## D24 — Installer asks for no secrets; bucket init owns onboarding
+install.sh (root) does packages/security/app/media only; secrets,
+categories, timezone, service install, alive test, and watcher handover
+all live in `bucket init` running as the service user. Cleaner privilege
+split than the reference (which collected secrets as root), and re-running
+either half is safe independently.
+
+## D25 — Watcher: rsync over SSH + remote inotifywait, systemd user unit
+rsync (delta transfers) instead of the reference's scp -r; remote
+inotifywait blocks until a change with a 300 s heartbeat timeout and a
+sleep fallback when inotify-tools is missing. Linux/macOS get an
+install-mode script (systemd user service); Windows gets the scheduled-
+task PowerShell block, both generated with the server address baked in.
+
+## D26 — bucket update = git pull --ff-only + npm ci + build + restart
+The repo is the distribution channel for v1 (matches "cheap and
+inspectable"); yt-dlp self-updates via -U (§14 pin/auto-update). A
+release-tarball channel can slot in later without changing the CLI.
+
 ## D14 — Injection defense is structural, not just prompted
 The summarize step has no tool access at all — its only possible output is
 a JSON summary that gets appended. The system prompt states the
