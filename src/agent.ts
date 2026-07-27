@@ -1,8 +1,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { answerQuestion } from "./answer.js";
 import type { Channel, IncomingMessage } from "./channel/types.js";
-import type { Config } from "./config.js";
+import { handleCommand } from "./commands.js";
+import type { Category, Config } from "./config.js";
 import type { Llm, LlmUsage } from "./llm.js";
 import type { Logger } from "./log.js";
 import { classify } from "./pipeline/classify.js";
@@ -18,6 +20,13 @@ import { MarkdownStore } from "./store/markdown.js";
 export interface MediaPipeline {
   transcriber: Transcriber;
   videoAcquirer: VideoAcquirer;
+}
+
+export interface AgentHooks {
+  /** Persist category-list changes (writes config.json in production). */
+  persistCategories?: (categories: Category[]) => void;
+  /** Librarian runner, wired in M5. */
+  runLibrarian?: () => Promise<string>;
 }
 
 /**
@@ -39,10 +48,13 @@ export class Agent {
     dbPath: string,
     private media: MediaPipeline | null = null,
     private fetchImpl: typeof fetch = fetch,
+    private hooks: AgentHooks = {},
   ) {
     this.queue = new Queue(dbPath);
     this.store = new MarkdownStore(config.dataDir);
   }
+
+  private readonly startedAt = new Date();
 
   async start(): Promise<void> {
     const recovered = this.queue.recoverStale();
@@ -119,17 +131,33 @@ export class Agent {
     const input = classify(msg);
 
     switch (input.kind) {
-      case "command":
-        // M4 wires the real command set.
-        await this.channel.send(
-          "Commands aren't wired up yet (coming soon). I can file links, notes, and — shortly — media. 🪣",
-        );
-        return;
-      case "question":
-        await this.channel.send(
-          "Q&A over your notes is coming soon. For now I file things — send a link or a note. 🪣",
-        );
-        return;
+      case "command": {
+        const outcome = await handleCommand(input.text, {
+          store: this.store,
+          config: this.config,
+          queue: this.queue,
+          llm: this.llm,
+          startedAt: this.startedAt,
+          persistCategories: this.hooks.persistCategories ?? (() => {}),
+          ...(this.hooks.runLibrarian ? { runLibrarian: this.hooks.runLibrarian } : {}),
+        });
+        if (outcome.inboxNote !== undefined) {
+          return this.capture({
+            sourceKind: "personal note (owner said inbox)",
+            source: "text note",
+            content: outcome.inboxNote,
+            forceCategory: "inbox",
+          });
+        }
+        if (outcome.reply) await this.channel.send(outcome.reply);
+        return outcome.usage;
+      }
+      case "question": {
+        this.enforceSpendCeiling();
+        const { reply, usage } = await answerQuestion(this.llm, this.store, input.text);
+        await this.channel.send(reply);
+        return usage;
+      }
       case "image":
         return this.captureImage(msg);
       case "voice":
@@ -295,14 +323,17 @@ export class Agent {
     content: string;
     title?: string;
     images?: { mediaType: string; base64: string }[];
+    /** Bypass routing (e.g. owner said "inbox"). Summary still generated. */
+    forceCategory?: string;
   }): Promise<LlmUsage> {
     this.enforceSpendCeiling();
+    const { forceCategory, ...summarizeInput } = input;
     const result = await summarizeAndRoute(this.llm, {
-      ...input,
+      ...summarizeInput,
       categories: this.config.categories,
       recentExamples: this.store.recentEntries(),
     });
-    const { file } = this.store.appendEntry(result.category, {
+    const { file } = this.store.appendEntry(forceCategory ?? result.category, {
       id: newId("cap"),
       summary: result.summary,
       source: input.source,

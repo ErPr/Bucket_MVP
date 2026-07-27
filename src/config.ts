@@ -1,4 +1,4 @@
-import { readFileSync, statSync, existsSync } from "node:fs";
+import { readFileSync, renameSync, statSync, existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { sanitizeSecret } from "./sanitize.js";
@@ -103,6 +103,17 @@ export function validateConfig(raw: unknown, source = "config"): Config {
     dataDir,
     media: parseMediaTools(o.media, dataDir),
   };
+}
+
+/**
+ * Persist an updated category list back to config.json (used by the
+ * `new category` / rename / merge commands). Atomic write, 0600 preserved.
+ */
+export function updateConfigCategories(path: string, categories: Category[]): void {
+  const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  raw.categories = categories;
+  writeFileSync(path + ".tmp", JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
+  renameSync(path + ".tmp", path);
 }
 
 /** Tool binaries default to $PATH names; the installer (M6) puts them there. */

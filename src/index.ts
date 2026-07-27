@@ -2,7 +2,14 @@ import { join } from "node:path";
 import { Agent } from "./agent.js";
 import { ConsoleChannel } from "./channel/console.js";
 import { TelegramChannel } from "./channel/telegram.js";
-import { ConfigError, loadConfig, validateConfig, type Config } from "./config.js";
+import {
+  ConfigError,
+  configPath,
+  loadConfig,
+  updateConfigCategories,
+  validateConfig,
+  type Config,
+} from "./config.js";
 import { AnthropicLlm, type Llm } from "./llm.js";
 import { Logger } from "./log.js";
 import { YtDlpAcquirer } from "./pipeline/fetch-video.js";
@@ -54,7 +61,23 @@ async function main(): Promise<void> {
     videoAcquirer: new YtDlpAcquirer(config.media, transcriber),
   };
 
-  const agent = new Agent(config, channel, logger, llm, join(config.dataDir, "state.db"), media);
+  const hooks = {
+    // Dev mode has no config file to write back to.
+    persistCategories: dev
+      ? () => {}
+      : (categories: typeof config.categories) => updateConfigCategories(configPath(), categories),
+  };
+
+  const agent = new Agent(
+    config,
+    channel,
+    logger,
+    llm,
+    join(config.dataDir, "state.db"),
+    media,
+    fetch,
+    hooks,
+  );
 
   const shutdown = (): void => {
     logger.log("agent.stopping", {});

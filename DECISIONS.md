@@ -92,6 +92,24 @@ ffmpeg/yt-dlp/whisper-cli resolved from PATH by default (the M6 installer
 places them); whisper model defaults to <dataDir>/models/ggml-base.en.bin.
 Overridable per-config for nonstandard layouts.
 
+## D18 — Free-form orders translate to the structured command set only
+§8 says free-form imperatives go through "a constrained Claude call that
+may only use store helpers (no shell)". Implementation: one LLM call maps
+the order onto the existing command set (refine/status/new-category/
+rename/merge/refile) or admits "none" — it cannot express any other
+action, so the constraint holds by construction rather than by policy.
+
+## D19 — Category changes write back to config.json atomically
+new/rename/merge update the in-memory category list and persist via
+tmp-file + rename with mode 0600 preserved. Dev mode (no config file)
+uses a no-op persister.
+
+## D20 — Q&A retrieval: keyword grep, 20k char context cap, honest miss
+Keywords = question words ≥3 chars minus stopwords; entries + wiki pages
+matching any term are excerpted with [file — date] labels the model must
+cite. Zero matches short-circuits without an LLM call. Matches §4's
+no-embeddings stance; revisit past ~5,000 entries.
+
 ## D14 — Injection defense is structural, not just prompted
 The summarize step has no tool access at all — its only possible output is
 a JSON summary that gets appended. The system prompt states the

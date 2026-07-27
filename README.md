@@ -10,11 +10,11 @@ notes to it from your phone via Telegram. It genuinely consumes the content
 a linked wiki nightly, and answers questions from your own collection.
 
 > **Status: under construction.** Building milestone by milestone per
-> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M3 complete**
-> — the full capture pipeline works: links (readability), voice notes
-> (whisper.cpp transcript), screenshots (Claude vision), and reels/shorts
-> (yt-dlp → ffmpeg keyframes → whisper → vision summary), with graceful
-> metadata fallback, spend ceiling, dedupe, and injection tests.
+> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M4 complete**
+> — capture (links, voice, screenshots, reels) plus the agentic layer:
+> plain-language commands (refile / new category / rename / merge / status /
+> inbox / free-form orders) and Q&A over your own notes with per-claim
+> [file — date] citations and honest misses.
 
 ## Layout
 
@@ -27,6 +27,8 @@ src/
   queue.ts            SQLite-backed resumable job queue
   log.ts              JSONL per-job logging
   llm.ts              Anthropic SDK wrapper: structured output, usage + cost per call
+  commands.ts         refine · refile · new/rename/merge category · status · help
+  answer.ts           Q&A with [file — date] citations over notes/ + wiki/
   channel/            channel plugin interface: telegram (long-poll), console (dev)
   pipeline/           classify · fetch-web (readability) · fetch-video (yt-dlp+frames)
                       transcribe (whisper.cpp) · vision · summarize-file
