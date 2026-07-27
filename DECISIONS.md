@@ -73,6 +73,25 @@ Scoped to the day so intentionally re-sharing something later still works.
 Below it (or an unknown category name from the model), the capture files
 to review-later. Cheap insurance against misfiles; the user can refile.
 
+## D15 — Media subprocesses: argv-only exec, injectable, never a shell
+whisper/yt-dlp/ffmpeg run via execFile with argv arrays (URLs and
+filenames can't smuggle shell syntax — the reference scripts used bash
+interpolation; the product does not). The ExecFn seam lets every media
+test run with fake binaries; one real-ffmpeg integration test (skipped
+when ffmpeg is absent) validates the actual filtergraph against a
+committed 12 s fixture clip.
+
+## D16 — Acquisition interface from day one (§13 requirement)
+`VideoAcquirer` is the seam: YtDlpAcquirer today, the Phase-2 user-side
+capture companion later, no pipeline changes. Download failure degrades
+to metadata-only + a "screenshot works better" tip (§14), never a hard
+failure when a caption is available.
+
+## D17 — Tool paths live in config.media, default to $PATH names
+ffmpeg/yt-dlp/whisper-cli resolved from PATH by default (the M6 installer
+places them); whisper model defaults to <dataDir>/models/ggml-base.en.bin.
+Overridable per-config for nonstandard layouts.
+
 ## D14 — Injection defense is structural, not just prompted
 The summarize step has no tool access at all — its only possible output is
 a JSON summary that gets appended. The system prompt states the

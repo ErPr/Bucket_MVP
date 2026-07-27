@@ -1,13 +1,24 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Channel, IncomingMessage } from "./channel/types.js";
 import type { Config } from "./config.js";
 import type { Llm, LlmUsage } from "./llm.js";
 import type { Logger } from "./log.js";
 import { classify } from "./pipeline/classify.js";
 import { fetchArticle, FetchError } from "./pipeline/fetch-web.js";
+import type { VideoAcquirer } from "./pipeline/fetch-video.js";
 import { summarizeAndRoute } from "./pipeline/summarize-file.js";
+import type { Transcriber } from "./pipeline/transcribe.js";
+import { imagesToParts } from "./pipeline/vision.js";
 import { newId } from "./ids.js";
 import { Queue, type Job } from "./queue.js";
 import { MarkdownStore } from "./store/markdown.js";
+
+export interface MediaPipeline {
+  transcriber: Transcriber;
+  videoAcquirer: VideoAcquirer;
+}
 
 /**
  * The agent: one process, one queue (§5). Incoming messages become jobs;
@@ -26,6 +37,7 @@ export class Agent {
     private logger: Logger,
     private llm: Llm,
     dbPath: string,
+    private media: MediaPipeline | null = null,
     private fetchImpl: typeof fetch = fetch,
   ) {
     this.queue = new Queue(dbPath);
@@ -119,14 +131,13 @@ export class Agent {
         );
         return;
       case "image":
+        return this.captureImage(msg);
       case "voice":
+        return this.captureVoice(msg);
       case "video":
+        return this.captureVideoAttachment(msg);
       case "video-url":
-        // M3 wires the media pipeline.
-        await this.channel.send(
-          "Media capture (voice, screenshots, reels) lands in the next milestone — send links or text for now. 🪣",
-        );
-        return;
+        return this.captureVideoUrl(input.url);
       case "text": {
         if (!input.text) {
           await this.channel.send("Send me a link, a note, a screenshot, or a voice message. 🪣");
@@ -147,6 +158,123 @@ export class Agent {
           title: article.title,
         });
       }
+    }
+  }
+
+  private requireMedia(): MediaPipeline {
+    if (!this.media) {
+      throw new Error("media pipeline not configured (whisper/yt-dlp/ffmpeg missing)");
+    }
+    return this.media;
+  }
+
+  /** Download an attachment into a temp dir; caller cleans up via the return. */
+  private async downloadFirstAttachment(
+    msg: IncomingMessage,
+  ): Promise<{ path: string; cleanup: () => void }> {
+    const att = msg.attachments[0];
+    if (!att) throw new Error("message has no attachment");
+    const dir = mkdtempSync(join(tmpdir(), "bucket-att-"));
+    const path = await this.channel.downloadAttachment(att, dir);
+    return { path, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  }
+
+  private async captureImage(msg: IncomingMessage): Promise<LlmUsage> {
+    const { path, cleanup } = await this.downloadFirstAttachment(msg);
+    try {
+      return await this.capture({
+        sourceKind: "screenshot/image",
+        source: "screenshot",
+        content: msg.text?.trim() || "(no caption — describe and extract from the image)",
+        images: imagesToParts([path]),
+      });
+    } finally {
+      cleanup();
+    }
+  }
+
+  private async captureVoice(msg: IncomingMessage): Promise<LlmUsage> {
+    const { transcriber } = this.requireMedia();
+    const { path, cleanup } = await this.downloadFirstAttachment(msg);
+    try {
+      const transcript = await transcriber.transcribe(path);
+      return await this.capture({
+        sourceKind: "voice note (transcript below)",
+        source: "voice note",
+        content: transcript,
+      });
+    } finally {
+      cleanup();
+    }
+  }
+
+  private async captureVideoAttachment(msg: IncomingMessage): Promise<LlmUsage> {
+    const { transcriber } = this.requireMedia();
+    const { path, cleanup } = await this.downloadFirstAttachment(msg);
+    const frameDir = mkdtempSync(join(tmpdir(), "bucket-frames-"));
+    try {
+      const { extractKeyframes } = await import("./pipeline/fetch-video.js");
+      const frames = await extractKeyframes(
+        (await import("./exec.js")).realExec,
+        this.config.media,
+        path,
+        frameDir,
+      );
+      let transcript = "";
+      try {
+        transcript = await transcriber.transcribe(path);
+      } catch {
+        // silent video is fine — frames carry the content
+      }
+      return await this.capture({
+        sourceKind: "video (keyframes + transcript)",
+        source: msg.text?.trim() || "video",
+        content: transcript || "(no speech — summarize from the keyframes)",
+        images: imagesToParts(frames),
+      });
+    } finally {
+      cleanup();
+      rmSync(frameDir, { recursive: true, force: true });
+    }
+  }
+
+  private async captureVideoUrl(url: string): Promise<LlmUsage> {
+    const { videoAcquirer } = this.requireMedia();
+    const digest = await videoAcquirer.acquire(url);
+    try {
+      if (digest.metadataOnly) {
+        if (!digest.metadata) {
+          await this.trySend(
+            "Couldn't download or read that video — a screenshot of it works better. 🪣",
+          );
+          throw new Error(`video acquisition failed with no metadata: ${url}`);
+        }
+        const usage = await this.capture({
+          sourceKind: "short-form video (download failed — metadata only)",
+          source: url,
+          content: digest.metadata,
+        });
+        await this.trySend(
+          "(Heads up: I couldn't watch the video itself, only its caption — a screenshot works better next time.)",
+        );
+        return usage;
+      }
+      const content = [
+        digest.metadata ? `Metadata: ${digest.metadata}` : "",
+        digest.transcript
+          ? `Transcript:\n${digest.transcript}`
+          : "(no speech — summarize from the keyframes)",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      return await this.capture({
+        sourceKind: "short-form video (watched: keyframes + transcript)",
+        source: url,
+        content,
+        ...(digest.framePaths.length > 0 ? { images: imagesToParts(digest.framePaths) } : {}),
+      });
+    } finally {
+      digest.cleanup();
     }
   }
 

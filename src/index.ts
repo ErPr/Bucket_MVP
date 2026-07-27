@@ -5,6 +5,8 @@ import { TelegramChannel } from "./channel/telegram.js";
 import { ConfigError, loadConfig, validateConfig, type Config } from "./config.js";
 import { AnthropicLlm, type Llm } from "./llm.js";
 import { Logger } from "./log.js";
+import { YtDlpAcquirer } from "./pipeline/fetch-video.js";
+import { Transcriber } from "./pipeline/transcribe.js";
 import { FakeLlm } from "./testing/fake-llm.js";
 
 /**
@@ -46,7 +48,13 @@ async function main(): Promise<void> {
     console.log("(dev) no ANTHROPIC_API_KEY set — using offline fake LLM");
   }
 
-  const agent = new Agent(config, channel, logger, llm, join(config.dataDir, "state.db"));
+  const transcriber = new Transcriber(config.media);
+  const media = {
+    transcriber,
+    videoAcquirer: new YtDlpAcquirer(config.media, transcriber),
+  };
+
+  const agent = new Agent(config, channel, logger, llm, join(config.dataDir, "state.db"), media);
 
   const shutdown = (): void => {
     logger.log("agent.stopping", {});

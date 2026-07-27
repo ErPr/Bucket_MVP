@@ -8,6 +8,13 @@ export interface Category {
   hint: string;
 }
 
+export interface MediaTools {
+  ffmpeg: string;
+  ytdlp: string;
+  whisperBin: string;
+  whisperModel: string;
+}
+
 export interface Config {
   anthropicApiKey: string;
   telegramBotToken: string;
@@ -17,6 +24,7 @@ export interface Config {
   spendCeilingUsd: number;
   timezone: string;
   dataDir: string;
+  media: MediaTools;
 }
 
 export const DEFAULT_MODEL = "claude-sonnet-5";
@@ -81,6 +89,9 @@ export function validateConfig(raw: unknown, source = "config"): Config {
       ? o.spendCeilingUsd
       : 20;
 
+  const dataDir =
+    typeof o.dataDir === "string" && o.dataDir.length > 0 ? o.dataDir : defaultDataDir();
+
   return {
     anthropicApiKey,
     telegramBotToken,
@@ -89,10 +100,21 @@ export function validateConfig(raw: unknown, source = "config"): Config {
     categories,
     spendCeilingUsd,
     timezone: typeof o.timezone === "string" && o.timezone.length > 0 ? o.timezone : "UTC",
-    dataDir:
-      typeof o.dataDir === "string" && o.dataDir.length > 0
-        ? o.dataDir
-        : defaultDataDir(),
+    dataDir,
+    media: parseMediaTools(o.media, dataDir),
+  };
+}
+
+/** Tool binaries default to $PATH names; the installer (M6) puts them there. */
+function parseMediaTools(v: unknown, dataDir: string): MediaTools {
+  const o = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const str = (key: string, fallback: string): string =>
+    typeof o[key] === "string" && (o[key] as string).length > 0 ? (o[key] as string) : fallback;
+  return {
+    ffmpeg: str("ffmpeg", "ffmpeg"),
+    ytdlp: str("ytdlp", "yt-dlp"),
+    whisperBin: str("whisperBin", "whisper-cli"),
+    whisperModel: str("whisperModel", join(dataDir, "models", "ggml-base.en.bin")),
   };
 }
 

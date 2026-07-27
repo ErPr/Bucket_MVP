@@ -10,10 +10,11 @@ notes to it from your phone via Telegram. It genuinely consumes the content
 a linked wiki nightly, and answers questions from your own collection.
 
 > **Status: under construction.** Building milestone by milestone per
-> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M2 complete**
-> — text and link capture works end to end: classify → readability fetch →
-> Claude summarize + route → append-only entry → one-line reply, with spend
-> ceiling, URL dedupe, and the prompt-injection fixture test in place.
+> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M3 complete**
+> — the full capture pipeline works: links (readability), voice notes
+> (whisper.cpp transcript), screenshots (Claude vision), and reels/shorts
+> (yt-dlp → ffmpeg keyframes → whisper → vision summary), with graceful
+> metadata fallback, spend ceiling, dedupe, and injection tests.
 
 ## Layout
 
@@ -27,9 +28,10 @@ src/
   log.ts              JSONL per-job logging
   llm.ts              Anthropic SDK wrapper: structured output, usage + cost per call
   channel/            channel plugin interface: telegram (long-poll), console (dev)
-  pipeline/           classify (input kind), fetch-web (readability), summarize-file
+  pipeline/           classify · fetch-web (readability) · fetch-video (yt-dlp+frames)
+                      transcribe (whisper.cpp) · vision · summarize-file
   store/              markdown store: append-only categories + living wiki pages
-fixtures/             saved HTML article + prompt-injection page for offline tests
+fixtures/             HTML article, injection page, mp4 clip, ogg voice, png — offline tests
 deploy/
   bucket-agent.service  systemd user unit (installed by `bucket init`, M6)
 reference/            reference-only artifacts (mined for behavior, never shipped)
