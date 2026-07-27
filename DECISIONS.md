@@ -148,6 +148,16 @@ The repo is the distribution channel for v1 (matches "cheap and
 inspectable"); yt-dlp self-updates via -U (§14 pin/auto-update). A
 release-tarball channel can slot in later without changing the CLI.
 
+## D27 — Log rotation: daily JSONL files, 14-day retention, pruned on start
+One file per day keeps "what happened yesterday" trivially greppable;
+pruning at startup needs no extra timer or cron. Only bucket-*.jsonl
+files are ever deleted.
+
+## D28 — Spend: hard stop at the cap plus one 80% warning per month
+The ceiling refusing work without warning would feel like a breakage;
+warning on every capture would be noise. One heads-up per calendar month
+at 80%, then the hard stop with instructions.
+
 ## D14 — Injection defense is structural, not just prompted
 The summarize step has no tool access at all — its only possible output is
 a JSON summary that gets appended. The system prompt states the

@@ -369,6 +369,8 @@ export class Agent {
     return result.usage;
   }
 
+  private warnedMonth = "";
+
   /** §14: refuse new LLM work past the monthly cap and tell the owner. */
   private enforceSpendCeiling(): void {
     const spent = this.queue.monthCostUsd();
@@ -378,6 +380,15 @@ export class Agent {
           `Raise spendCeilingUsd in config.json to keep filing.`,
       );
       throw new Error(`monthly spend ceiling reached ($${spent.toFixed(2)})`);
+    }
+    // One heads-up per month at 80% — before the hard stop surprises anyone.
+    const month = new Date().toISOString().slice(0, 7);
+    if (spent >= 0.8 * this.config.spendCeilingUsd && this.warnedMonth !== month) {
+      this.warnedMonth = month;
+      void this.trySend(
+        `⚠️ Heads up: month LLM spend is $${spent.toFixed(2)} of your $${this.config.spendCeilingUsd} cap (80%+). ` +
+          `I'll stop filing at the cap.`,
+      );
     }
   }
 

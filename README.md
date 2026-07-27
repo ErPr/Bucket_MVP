@@ -9,13 +9,11 @@ notes to it from your phone via Telegram. It genuinely consumes the content
 2–3 line summaries into categorized markdown you own, weaves captures into
 a linked wiki nightly, and answers questions from your own collection.
 
-> **Status: under construction.** Building milestone by milestone per
-> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M6 complete**
-> — the product shell is in: guided installer, `bucket init` wizard with
-> live credential validation, `--harden` as a separate confirmed step,
-> doctor/status/backup/restore/update/uninstall, Obsidian watcher script
-> generators, and the friend-facing [SETUP-GUIDE.md](SETUP-GUIDE.md).
-> Remaining: M7 polish (log rotation, chaos tests, final acceptance).
+> **Status: M1–M7 complete.** All milestones from
+> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md) §12 are built, with 115
+> offline tests passing. What remains before "ready to show people" is the
+> live acceptance run on a real droplet with real keys — the checklist and
+> its manual steps are in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Layout
 
