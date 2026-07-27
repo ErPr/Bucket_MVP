@@ -194,19 +194,68 @@ test("spend ceiling blocks new LLM work and tells the owner", async (t) => {
   assert.equal(channel.sent.filter((s) => s.startsWith("Filed to")).length, 0);
 });
 
-test("unreachable page fails the job with a friendly reply after retries", async (t) => {
-  const { agent, channel, dir } = makeAgent();
+test("unreachable page is stub-filed to review-later, never lost", async (t) => {
+  const { agent, channel, llm, dir } = makeAgent();
   t.after(() => {
     agent.stop();
     rmSync(dir, { recursive: true, force: true });
   });
   await startAgent(agent);
 
-  await channel.deliver("file:///nonexistent/path/page.html");
-  await drain(agent); // attempt 1
-  await drain(agent); // attempt 2
-  await drain(agent); // attempt 3 → parked failed
+  await channel.deliver("worth a look file:///nonexistent/path/page.html");
+  await drain(agent);
 
-  assert.ok(channel.sent.some((s) => s.includes("Couldn't read that page")));
-  assert.ok(channel.sent.some((s) => s.startsWith("⚠️ Couldn't process")));
+  assert.ok(channel.sent.some((s) => s.includes("filed the bare link to review-later")));
+  const notes = readFileSync(join(dir, "notes", "review-later.md"), "utf8");
+  assert.match(notes, /Link saved unread/);
+  assert.match(notes, /Owner's note: worth a look/);
+  assert.match(notes, /Source: file:\/\/\/nonexistent\/path\/page\.html/);
+  assert.match(notes, /Tags: unreadable-link/);
+  assert.equal(llm.calls.length, 0, "stub filing costs nothing");
+});
+
+test("entries carry Tags lines from the summarize call", async (t) => {
+  const { agent, channel, llm, dir } = makeAgent();
+  t.after(() => {
+    agent.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await startAgent(agent);
+
+  llm.respondWith({
+    summary: "Japan's akiya houses as a retirement play.",
+    category: "reading",
+    tags: ["Relocation", "japan", "real estate"],
+    confidence: 0.9,
+  });
+  await channel.deliver("note about cheap houses in japan");
+  await drain(agent);
+
+  const notes = readFileSync(join(dir, "notes", "reading.md"), "utf8");
+  assert.match(notes, /Tags: relocation, japan, real-estate/, "tags normalized to kebab-case");
+});
+
+test("follow-up question with no note match is answered from conversation context", async (t) => {
+  const { agent, channel, llm, dir } = makeAgent();
+  t.after(() => {
+    agent.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await startAgent(agent);
+
+  // First: a capture, so the conversation has something to refer to.
+  llm.respondWith({ summary: "s", category: "reading", tags: [], confidence: 0.9 });
+  await channel.deliver("some odd note");
+  await drain(agent);
+
+  // Then the meta follow-up. FakeLlm returns "(dev response)" for plain calls.
+  await channel.deliver("Why did that go where it went?");
+  await drain(agent);
+
+  const metaCall = llm.calls.find((c) => c.system.includes("No saved notes matched"));
+  assert.ok(metaCall, "conversation-context call was made");
+  const text = metaCall.content[0];
+  assert.ok(text && text.type === "text");
+  assert.match(text.text, /Owner: some odd note/);
+  assert.match(text.text, /Bucket: Filed to reading\.md/);
 });

@@ -58,6 +58,28 @@ export class Agent {
 
   private readonly startedAt = new Date();
 
+  /**
+   * Rolling conversation memory (field lesson from the reference build):
+   * follow-ups like "why?", "which one", "put that last one in X" need the
+   * recent exchange to resolve. In-memory only — notes stay the record.
+   */
+  private conversation: string[] = [];
+
+  private remember(who: "Owner" | "Bucket", text: string): void {
+    this.conversation.push(`${who}: ${text.slice(0, 400)}`);
+    if (this.conversation.length > 24) this.conversation.shift();
+  }
+
+  private conversationContext(): string {
+    return this.conversation.join("\n");
+  }
+
+  /** Send to the owner and remember what was said. */
+  private async reply(text: string): Promise<void> {
+    this.remember("Bucket", text);
+    await this.channel.send(text);
+  }
+
   async start(): Promise<void> {
     const recovered = this.queue.recoverStale();
     if (recovered > 0) {
@@ -102,7 +124,7 @@ export class Agent {
     );
     this.logger.log("message.enqueued", { jobId: id, deduped, channel: msg.channel });
     if (deduped) {
-      await this.channel.send("Already got that one today 🪣");
+      await this.reply("Already got that one today 🪣");
     }
   }
 
@@ -143,7 +165,7 @@ export class Agent {
     if (job.kind === "librarian") {
       this.enforceSpendCeiling();
       const { reply, usage } = await this.librarian.refine();
-      await this.channel.send(reply);
+      await this.reply(reply);
       return usage;
     }
     if (job.kind !== "capture") {
@@ -151,6 +173,11 @@ export class Agent {
     }
     const msg = (job.payload as { message: IncomingMessage }).message;
     const input = classify(msg);
+    this.remember(
+      "Owner",
+      msg.text?.trim() ||
+        (msg.attachments.length > 0 ? `[${msg.attachments.map((a) => a.kind).join(", ")}]` : ""),
+    );
 
     switch (input.kind) {
       case "command": {
@@ -160,6 +187,7 @@ export class Agent {
           queue: this.queue,
           llm: this.llm,
           startedAt: this.startedAt,
+          conversation: this.conversationContext(),
           persistCategories: this.hooks.persistCategories ?? (() => {}),
           runLibrarian: async () => {
             this.enforceSpendCeiling();
@@ -174,13 +202,18 @@ export class Agent {
             forceCategory: "inbox",
           });
         }
-        if (outcome.reply) await this.channel.send(outcome.reply);
+        if (outcome.reply) await this.reply(outcome.reply);
         return outcome.usage;
       }
       case "question": {
         this.enforceSpendCeiling();
-        const { reply, usage } = await answerQuestion(this.llm, this.store, input.text);
-        await this.channel.send(reply);
+        const { reply, usage } = await answerQuestion(
+          this.llm,
+          this.store,
+          input.text,
+          this.conversationContext(),
+        );
+        await this.reply(reply);
         return usage;
       }
       case "image":
@@ -193,7 +226,7 @@ export class Agent {
         return this.captureVideoUrl(input.url);
       case "text": {
         if (!input.text) {
-          await this.channel.send("Send me a link, a note, a screenshot, or a voice message. 🪣");
+          await this.reply("Send me a link, a note, a screenshot, or a voice message. 🪣");
           return;
         }
         return this.capture({
@@ -203,7 +236,16 @@ export class Agent {
         });
       }
       case "article-url": {
-        const article = await this.fetchWithFriendlyError(input.url);
+        let article;
+        try {
+          article = await fetchArticle(input.url, this.fetchImpl);
+        } catch (e) {
+          if (e instanceof FetchError) {
+            // Field lesson: an unreadable page must never lose the capture.
+            return this.captureStub(input.url, e.message, msg.text);
+          }
+          throw e;
+        }
         return this.capture({
           sourceKind: "web article",
           source: input.url,
@@ -212,6 +254,25 @@ export class Agent {
         });
       }
     }
+  }
+
+  /**
+   * File a link that couldn't be read: bare entry in review-later with the
+   * reason and any caption the owner sent. No LLM call, no lost captures.
+   */
+  private async captureStub(url: string, reason: string, ownerText?: string): Promise<void> {
+    const caption = ownerText?.replace(url, "").trim();
+    this.store.appendEntry("review-later", {
+      id: newId("cap"),
+      summary:
+        `Link saved unread — the page couldn't be fetched.` +
+        (caption ? `\nOwner's note: ${caption}` : ""),
+      source: url,
+      tags: ["unreadable-link"],
+    });
+    await this.reply(
+      `Couldn't read that page (${shortReason(reason)}) — filed the bare link to review-later.md so it isn't lost. A screenshot works too. 🪣`,
+    );
   }
 
   private requireMedia(): MediaPipeline {
@@ -291,16 +352,15 @@ export class Agent {
     }
   }
 
-  private async captureVideoUrl(url: string): Promise<LlmUsage> {
+  private async captureVideoUrl(url: string): Promise<LlmUsage | void> {
     const { videoAcquirer } = this.requireMedia();
     const digest = await videoAcquirer.acquire(url);
     try {
       if (digest.metadataOnly) {
         if (!digest.metadata) {
-          await this.trySend(
-            "Couldn't download or read that video — a screenshot of it works better. 🪣",
-          );
-          throw new Error(`video acquisition failed with no metadata: ${url}`);
+          // Private/age-gated/blocked with nothing to show: stub-file it.
+          await this.captureStub(url, "private, age-gated, or blocked");
+          return;
         }
         const usage = await this.capture({
           sourceKind: "short-form video (download failed — metadata only)",
@@ -331,17 +391,6 @@ export class Agent {
     }
   }
 
-  private async fetchWithFriendlyError(url: string) {
-    try {
-      return await fetchArticle(url, this.fetchImpl);
-    } catch (e) {
-      if (e instanceof FetchError) {
-        await this.trySend(`Couldn't read that page (${e.message}). A screenshot works too. 🪣`);
-      }
-      throw e;
-    }
-  }
-
   private async capture(input: {
     sourceKind: string;
     source: string;
@@ -362,10 +411,11 @@ export class Agent {
       id: newId("cap"),
       summary: result.summary,
       source: input.source,
+      tags: result.tags,
       tokens: result.usage.inputTokens + result.usage.outputTokens,
       costUsd: result.usage.costUsd,
     });
-    await this.channel.send(`Filed to ${file} 🪣`);
+    await this.reply(`Filed to ${file} 🪣`);
     return result.usage;
   }
 
@@ -394,9 +444,14 @@ export class Agent {
 
   private async trySend(text: string): Promise<void> {
     try {
-      await this.channel.send(text);
+      await this.reply(text);
     } catch (e) {
       this.logger.error("channel.send_failed", e);
     }
   }
+}
+
+/** First line of an error message, trimmed for a chat reply. */
+function shortReason(reason: string): string {
+  return reason.split("\n", 1)[0]!.slice(0, 120);
 }

@@ -21,6 +21,8 @@ export interface Entry {
   id: string;
   summary: string;
   source: string;
+  /** Short kebab-case topic tags for cross-file grep (owner-requested). */
+  tags?: string[];
   date?: string; // YYYY-MM-DD, defaults to today
   tokens?: number;
   costUsd?: number;
@@ -86,10 +88,13 @@ export class MarkdownStore {
     if (entry.costUsd !== undefined) meta.push(`cost:$${entry.costUsd.toFixed(2)}`);
 
     const heading = `## ${date} (${n})`;
+    const tagLine =
+      entry.tags && entry.tags.length > 0 ? `Tags: ${entry.tags.join(", ")}\n` : "";
     const block =
       `${heading}\n` +
       `${entry.summary.trim()}\n` +
       `Source: ${entry.source}\n` +
+      tagLine +
       `<!-- ${meta.join(" ")} -->\n\n`;
 
     const sep = existing.length === 0 || existing.endsWith("\n\n") ? "" : existing.endsWith("\n") ? "\n" : "\n\n";
@@ -193,12 +198,16 @@ export class MarkdownStore {
       renameSync(path + ".tmp", path);
 
       const body = target.text.split("\n").slice(1).join("\n");
-      const summaryLines = body.split("\n").filter((l) => !l.startsWith("Source: ") && !l.startsWith("<!--"));
+      const summaryLines = body
+        .split("\n")
+        .filter((l) => !l.startsWith("Source: ") && !l.startsWith("Tags: ") && !l.startsWith("<!--"));
       const source = body.split("\n").find((l) => l.startsWith("Source: "))?.slice(8) ?? "unknown";
+      const tagsLine = body.split("\n").find((l) => l.startsWith("Tags: "))?.slice(6);
       const res = this.appendEntry(toCategory, {
         id: captureId,
         summary: summaryLines.join("\n"),
         source,
+        ...(tagsLine ? { tags: tagsLine.split(",").map((t) => t.trim()).filter(Boolean) } : {}),
         date: target.date,
       });
       return { from: `${category}.md`, to: res.file };

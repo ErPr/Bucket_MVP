@@ -192,6 +192,31 @@ test("reel download failure: metadata fallback + screenshot tip", async (t) => {
   assert.ok(channel.sent.some((s) => s.includes("screenshot works better")));
 });
 
+test("fully blocked reel (no metadata) is stub-filed, not dropped", async (t) => {
+  const digest: VideoDigest = {
+    url: "https://www.instagram.com/reel/blocked/",
+    metadata: "",
+    framePaths: [],
+    transcript: "",
+    metadataOnly: true,
+    cleanup: () => {},
+  };
+  const { agent, channel, llm, dir } = makeAgent(
+    fakeMedia({ videoAcquirer: { acquire: async () => digest } }),
+  );
+  t.after(() => { agent.stop(); rmSync(dir, { recursive: true, force: true }); });
+  await startAgent(agent);
+
+  await channel.deliver("https://www.instagram.com/reel/blocked/");
+  await drain(agent);
+
+  assert.ok(channel.sent.some((s) => s.includes("filed the bare link to review-later")));
+  const notes = readFileSync(join(dir, "notes", "review-later.md"), "utf8");
+  assert.match(notes, /Link saved unread/);
+  assert.match(notes, /instagram\.com\/reel\/blocked/);
+  assert.equal(llm.calls.length, 0);
+});
+
 test("media message without media pipeline fails gracefully", async (t) => {
   const { agent, channel, dir } = makeAgent(null);
   t.after(() => { agent.stop(); rmSync(dir, { recursive: true, force: true }); });

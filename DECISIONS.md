@@ -158,6 +158,26 @@ The ceiling refusing work without warning would feel like a breakage;
 warning on every capture would be noise. One heads-up per calendar month
 at 80%, then the hard stop with instructions.
 
+## D29 — Tags on entries (field-driven, 2026-07-26 session)
+The owner asked the reference bot for tags and used them. Entries now
+carry an optional `Tags: a, b` line (1–4 kebab-case topics from the
+summarize call, sanitized). One file per entry stays the rule; tags are
+the grep-able cross-reference. Plain text, Notepad-in-ten-years safe.
+
+## D30 — Unreadable links stub-file to review-later, zero cost
+Field lesson: X/Facebook/private-IG/app-only links must never lose the
+capture. On fetch failure the agent appends a bare entry (URL, owner's
+caption, `unreadable-link` tag) without any LLM call and says so honestly.
+Trade-off vs §3.2 ("actually consumes content"): a marked, honest stub
+beats a silently dropped share; the entry itself says it's unread.
+
+## D31 — Rolling conversation context (in-memory, last ~24 exchanges)
+Follow-ups dominate real usage ("why?", "that last one"). The agent
+remembers recent owner/bucket exchanges in memory only and provides them
+to refile matching, free-form intent, and Q&A (including meta-questions
+about its own filings when no note matches). Notes remain the sole
+durable record; a restart forgets chat context by design.
+
 ## D14 — Injection defense is structural, not just prompted
 The summarize step has no tool access at all — its only possible output is
 a JSON summary that gets appended. The system prompt states the

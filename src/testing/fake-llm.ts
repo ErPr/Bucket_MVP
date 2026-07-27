@@ -33,6 +33,7 @@ export class FakeLlm implements Llm {
       const json = {
         summary: `(dev summary) ${snippet}`,
         category: categoryMatch?.[1] ?? "review-later",
+        tags: ["dev-fixture"],
         confidence: 0.9,
       };
       return { text: JSON.stringify(json), json, usage };
