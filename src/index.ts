@@ -3,7 +3,9 @@ import { Agent } from "./agent.js";
 import { ConsoleChannel } from "./channel/console.js";
 import { TelegramChannel } from "./channel/telegram.js";
 import { ConfigError, loadConfig, validateConfig, type Config } from "./config.js";
+import { AnthropicLlm, type Llm } from "./llm.js";
 import { Logger } from "./log.js";
+import { FakeLlm } from "./testing/fake-llm.js";
 
 /**
  * Entry point. Normal mode: load ~/bucket/config.json, start Telegram.
@@ -36,7 +38,15 @@ async function main(): Promise<void> {
     ? new ConsoleChannel()
     : new TelegramChannel(config.telegramBotToken, config.ownerTelegramId, logger);
 
-  const agent = new Agent(config, channel, logger, join(config.dataDir, "state.db"));
+  // Dev mode without a real key uses the deterministic fake (no network).
+  const hasRealKey = config.anthropicApiKey.startsWith("sk-ant-");
+  const llm: Llm =
+    dev && !hasRealKey ? new FakeLlm() : new AnthropicLlm(config.anthropicApiKey, config.model);
+  if (dev && !hasRealKey) {
+    console.log("(dev) no ANTHROPIC_API_KEY set — using offline fake LLM");
+  }
+
+  const agent = new Agent(config, channel, logger, llm, join(config.dataDir, "state.db"));
 
   const shutdown = (): void => {
     logger.log("agent.stopping", {});

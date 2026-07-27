@@ -10,9 +10,10 @@ notes to it from your phone via Telegram. It genuinely consumes the content
 a linked wiki nightly, and answers questions from your own collection.
 
 > **Status: under construction.** Building milestone by milestone per
-> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M1 complete**
-> (skeleton: config, markdown store, SQLite job queue, Telegram long-poll
-> echo behind an owner allowlist, systemd unit).
+> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M2 complete**
+> — text and link capture works end to end: classify → readability fetch →
+> Claude summarize + route → append-only entry → one-line reply, with spend
+> ceiling, URL dedupe, and the prompt-injection fixture test in place.
 
 ## Layout
 
@@ -24,8 +25,11 @@ src/
   sanitize.ts         secret/category input sanitizers
   queue.ts            SQLite-backed resumable job queue
   log.ts              JSONL per-job logging
+  llm.ts              Anthropic SDK wrapper: structured output, usage + cost per call
   channel/            channel plugin interface: telegram (long-poll), console (dev)
+  pipeline/           classify (input kind), fetch-web (readability), summarize-file
   store/              markdown store: append-only categories + living wiki pages
+fixtures/             saved HTML article + prompt-injection page for offline tests
 deploy/
   bucket-agent.service  systemd user unit (installed by `bucket init`, M6)
 reference/            reference-only artifacts (mined for behavior, never shipped)
@@ -42,8 +46,11 @@ make dev     # interactive console agent against ./dev-data
 ```
 
 In `make dev`, type any message and the agent runs it through the real
-queue and replies. `!image <path>` / `!voice <path>` / `!video <path>`
-simulate attachments with fixture files.
+queue and replies. Paste a `file://` URL to capture a local fixture (try
+`file://$PWD/fixtures/article.html`); `!image <path>` / `!voice <path>` /
+`!video <path>` simulate attachments. Without `ANTHROPIC_API_KEY` set, a
+deterministic offline fake LLM is used; export a real key to exercise
+actual summarization.
 
 ## Install (end users)
 
@@ -53,7 +60,10 @@ by hand. See §10 of the spec.
 
 ## Dependencies
 
-Runtime: [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) (MIT).
+Runtime: [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) (MIT),
+[@anthropic-ai/sdk](https://github.com/anthropics/anthropic-sdk-typescript) (MIT),
+[@mozilla/readability](https://github.com/mozilla/readability) (Apache-2.0),
+[linkedom](https://github.com/WebReflection/linkedom) (ISC).
 Dev: typescript (Apache-2.0), tsx (MIT), @types/* (MIT).
 
 ## Documents

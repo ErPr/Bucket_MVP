@@ -93,6 +93,30 @@ export class MarkdownStore {
     return readFileSync(path, "utf8");
   }
 
+  /**
+   * Recent entries across all categories, formatted as filing examples for
+   * the summarize prompt: `[category] <heading>: <first summary line>`.
+   */
+  recentEntries(limit = 6): string {
+    const rows: { date: string; line: string }[] = [];
+    for (const cat of this.listCategories()) {
+      const content = this.readCategory(cat);
+      const blocks = content.split(/^(?=## \d{4}-\d{2}-\d{2})/m).filter((b) => b.startsWith("## "));
+      const last = blocks[blocks.length - 1];
+      if (!last) continue;
+      const lines = last.split("\n");
+      const heading = lines[0] ?? "";
+      const firstLine = lines[1] ?? "";
+      const date = heading.slice(3, 13);
+      rows.push({ date, line: `[${cat}] ${heading.slice(3)}: ${firstLine}` });
+    }
+    return rows
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, limit)
+      .map((r) => r.line)
+      .join("\n");
+  }
+
   /** Wiki pages are living documents — full rewrite is allowed. */
   writeWikiPage(name: string, content: string): string {
     const safe = name.replace(/[/\\]/g, "-").replace(/^\.+/, "").trim();

@@ -19,7 +19,7 @@ export interface Config {
   dataDir: string;
 }
 
-export const DEFAULT_MODEL = "claude-sonnet-4-5";
+export const DEFAULT_MODEL = "claude-sonnet-5";
 export const FALLBACK_CATEGORY = "review-later";
 
 /** Resolution order: $BUCKET_CONFIG, then ~/bucket/config.json. */

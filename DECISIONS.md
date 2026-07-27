@@ -45,6 +45,36 @@ so the user learns if something else loosened permissions. Secrets with
 control characters are rejected at load with a pointer to `bucket init`
 (they can only get there by hand-editing, which the product flow avoids).
 
-## D9 — Default model id: claude-sonnet-4-5 (configurable)
-Spec says "Claude Sonnet (configurable model id)". Set as a constant in
-config.ts, overridable per-config; M7 audits configurability end to end.
+## D9 — Default model id: claude-sonnet-5 (configurable)
+Spec says "Claude Sonnet (configurable model id)". Current Sonnet is
+claude-sonnet-5 ($3/$15 per Mtok). Set as a constant in config.ts,
+overridable per-config; a pricing table in llm.ts covers common models
+for cost tracking; M7 audits configurability end to end.
+
+## D10 — LLM calls: structured outputs, effort "low", no framework
+One thin `Llm` interface (src/llm.ts) wraps @anthropic-ai/sdk. Structured
+results use `output_config.format` (json_schema) rather than prompt-and-
+parse; effort defaults to "low" (summaries are not intelligence-bound and
+the ≤$20/mo budget matters); every response returns token usage + computed
+cost so jobs can log spend and the ceiling can be enforced. Tests inject a
+FakeLlm — zero network in `make test`/`make dev`.
+
+## D11 — Readability extraction: @mozilla/readability + linkedom
+The spec names readability extraction. linkedom is a lightweight DOM (no
+jsdom weight) sufficient for Readability. Fallback when Readability finds
+no article body: strip script/style/nav/header/footer and take body text.
+`file://` URLs read from disk — that is how fixtures drive dev and tests.
+
+## D12 — Dedupe key: URL + calendar day
+Same URL shared twice on the same day = one job (spec: SQLite dedupe).
+Scoped to the day so intentionally re-sharing something later still works.
+
+## D13 — Confidence floor 0.55 for routing
+Below it (or an unknown category name from the model), the capture files
+to review-later. Cheap insurance against misfiles; the user can refile.
+
+## D14 — Injection defense is structural, not just prompted
+The summarize step has no tool access at all — its only possible output is
+a JSON summary that gets appended. The system prompt states the
+data-not-instructions stance and the fixture test (injection.html) locks
+in both the prompt language and the zero-side-effect behavior.
