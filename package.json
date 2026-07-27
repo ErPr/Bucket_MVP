@@ -1,0 +1,27 @@
+{
+  "name": "bucket",
+  "version": "0.1.0",
+  "description": "Text anything to your own private AI — it watches it, files it, connects it, and hands you back a searchable second brain you fully own.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "bucket-agent": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "node --import tsx --test 'src/**/*.test.ts'",
+    "dev": "BUCKET_DEV=1 node --import tsx src/index.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0"
+  }
+}

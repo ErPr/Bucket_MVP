@@ -1,0 +1,27 @@
+# Bucket capture agent — systemd *user* service.
+# Installed by `bucket init` to ~/.config/systemd/user/bucket-agent.service
+# for the dedicated service user, with lingering enabled so it starts at boot:
+#   loginctl enable-linger bucket
+#   systemctl --user enable --now bucket-agent.service
+
+[Unit]
+Description=Bucket capture agent (private second brain)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node %h/bucket/app/dist/index.js
+Restart=always
+RestartSec=5
+# Config and notes live under %h/bucket; nothing else is written.
+Environment=NODE_ENV=production
+# Hardening: no new privileges, private tmp, read-only OS.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/bucket
+ProtectHome=false
+
+[Install]
+WantedBy=default.target

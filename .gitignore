@@ -1,0 +1,20 @@
+# dependencies / build
+node_modules/
+dist/
+
+# local dev data (notes, queue db, logs created by `make dev`)
+dev-data/
+
+# secrets — config never enters git
+config.json
+*.env
+
+# databases & logs
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.jsonl
+
+# OS noise
+.DS_Store
