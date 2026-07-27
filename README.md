@@ -10,11 +10,11 @@ notes to it from your phone via Telegram. It genuinely consumes the content
 a linked wiki nightly, and answers questions from your own collection.
 
 > **Status: under construction.** Building milestone by milestone per
-> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M4 complete**
-> — capture (links, voice, screenshots, reels) plus the agentic layer:
-> plain-language commands (refile / new category / rename / merge / status /
-> inbox / free-form orders) and Q&A over your own notes with per-claim
-> [file — date] citations and honest misses.
+> [BUCKET-BUILD-SPEC.md](BUCKET-BUILD-SPEC.md). Currently: **M5 complete**
+> — capture (links, voice, screenshots, reels), plain-language commands,
+> cited Q&A, and the librarian: nightly (03:30 local) + on-demand `refine`
+> weaves captures into wiki entity pages with [[wikilinks]] and Sources,
+> maintains Home.md as the map of content, and reports one line.
 
 ## Layout
 
@@ -29,6 +29,7 @@ src/
   llm.ts              Anthropic SDK wrapper: structured output, usage + cost per call
   commands.ts         refine · refile · new/rename/merge category · status · help
   answer.ts           Q&A with [file — date] citations over notes/ + wiki/
+  librarian.ts        nightly + on-demand wiki refinement (entity pages, Home, _state)
   channel/            channel plugin interface: telegram (long-poll), console (dev)
   pipeline/           classify · fetch-web (readability) · fetch-video (yt-dlp+frames)
                       transcribe (whisper.cpp) · vision · summarize-file

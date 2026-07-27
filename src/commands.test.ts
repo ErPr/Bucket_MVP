@@ -60,19 +60,23 @@ test("status reports uptime, jobs, spend vs cap, categories, librarian", async (
   assert.match(reply, /last librarian run: never/);
 });
 
-test("refine without librarian explains it's coming", async (t) => {
+test("refine without librarian explains it's unavailable", async (t) => {
   const { ctx, cleanup } = makeCtx();
   t.after(cleanup);
   const { reply } = await handleCommand("refine", ctx);
-  assert.match(reply, /next milestone/);
+  assert.match(reply, /isn't available/);
 });
 
-test("refine with librarian runs it", async (t) => {
+test("refine with librarian runs it and passes usage through", async (t) => {
   const { ctx, cleanup } = makeCtx();
   t.after(cleanup);
-  ctx.runLibrarian = async () => "Refined: 3 pages updated 🪣";
-  const { reply } = await handleCommand("refine", ctx);
-  assert.equal(reply, "Refined: 3 pages updated 🪣");
+  ctx.runLibrarian = async () => ({
+    reply: "Refined: 3 pages updated 🪣",
+    usage: { inputTokens: 100, outputTokens: 50, costUsd: 0.01 },
+  });
+  const outcome = await handleCommand("refine", ctx);
+  assert.equal(outcome.reply, "Refined: 3 pages updated 🪣");
+  assert.equal(outcome.usage?.costUsd, 0.01);
 });
 
 test("new category creates file, updates config, persists", async (t) => {

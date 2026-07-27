@@ -110,6 +110,25 @@ matching any term are excerpted with [file — date] labels the model must
 cite. Zero matches short-circuits without an LLM call. Matches §4's
 no-embeddings stance; revisit past ~5,000 entries.
 
+## D21 — Nightly librarian: in-process scheduler through the job queue
+Rather than a system crontab (which M6's installer would have to manage
+separately from the service), the agent checks every minute whether it's
+03:30 in the configured timezone and enqueues a `librarian` job with
+dedupe key librarian:<local-date> — at most one run per day, it rides the
+same serial queue as captures (no overlap with media jobs), survives
+restarts, and `refine` reuses the identical code path.
+
+## D22 — Librarian re-reads entries from the last-refined day inclusive
+Entry granularity is a date, so the same-day boundary re-includes that
+day's entries on the next pass. Pages are full rewrites, so reprocessing
+is idempotent; missing late-evening captures would be worse.
+
+## D23 — Librarian writes only via writeWikiPage; page names validated
+Category files are untouchable by construction (no code path from the
+librarian to them — verified by hash in tests). Model-proposed page names
+that are path-like, reserved (Home, _*), or empty are silently skipped;
+Home and _state are written by the librarian itself.
+
 ## D14 — Injection defense is structural, not just prompted
 The summarize step has no tool access at all — its only possible output is
 a JSON summary that gets appended. The system prompt states the

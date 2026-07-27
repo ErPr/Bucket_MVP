@@ -20,8 +20,8 @@ export interface CommandContext {
   startedAt: Date;
   /** Persist an updated category list (writes config.json in production). */
   persistCategories: (categories: Category[]) => void;
-  /** Wired in M5; when absent, `refine` explains it's coming. */
-  runLibrarian?: () => Promise<string>;
+  /** Runs a wiki refinement pass and returns the one-line report. */
+  runLibrarian?: () => Promise<{ reply: string; usage?: LlmUsage }>;
 }
 
 export interface CommandOutcome {
@@ -53,9 +53,10 @@ export async function handleCommand(
 
   if (/^refine$/i.test(t)) {
     if (!ctx.runLibrarian) {
-      return { reply: "The librarian (wiki refinement) lands in the next milestone. 🪣" };
+      return { reply: "The librarian (wiki refinement) isn't available right now. 🪣" };
     }
-    return { reply: await ctx.runLibrarian() };
+    const res = await ctx.runLibrarian();
+    return { reply: res.reply, ...(res.usage ? { usage: res.usage } : {}) };
   }
 
   const inbox = t.match(/^inbox\s+(.+)$/is);

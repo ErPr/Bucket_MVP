@@ -5,6 +5,7 @@ import { answerQuestion } from "./answer.js";
 import type { Channel, IncomingMessage } from "./channel/types.js";
 import { handleCommand } from "./commands.js";
 import type { Category, Config } from "./config.js";
+import { Librarian, localClock, NIGHTLY_HHMM } from "./librarian.js";
 import type { Llm, LlmUsage } from "./llm.js";
 import type { Logger } from "./log.js";
 import { classify } from "./pipeline/classify.js";
@@ -25,8 +26,6 @@ export interface MediaPipeline {
 export interface AgentHooks {
   /** Persist category-list changes (writes config.json in production). */
   persistCategories?: (categories: Category[]) => void;
-  /** Librarian runner, wired in M5. */
-  runLibrarian?: () => Promise<string>;
 }
 
 /**
@@ -37,7 +36,9 @@ export interface AgentHooks {
 export class Agent {
   readonly queue: Queue;
   readonly store: MarkdownStore;
+  readonly librarian: Librarian;
   private workerTimer: NodeJS.Timeout | null = null;
+  private nightlyTimer: NodeJS.Timeout | null = null;
   private working = false;
 
   constructor(
@@ -52,6 +53,7 @@ export class Agent {
   ) {
     this.queue = new Queue(dbPath);
     this.store = new MarkdownStore(config.dataDir);
+    this.librarian = new Librarian(this.store, llm, config);
   }
 
   private readonly startedAt = new Date();
@@ -65,14 +67,28 @@ export class Agent {
       this.store.ensureCategory(cat.name);
     }
     this.workerTimer = setInterval(() => void this.tick(), 500);
+    this.nightlyTimer = setInterval(() => this.checkNightly(), 60_000);
     this.logger.log("agent.started", { channel: this.channel.name });
     await this.channel.start((msg) => this.onMessage(msg));
   }
 
   stop(): void {
     if (this.workerTimer) clearInterval(this.workerTimer);
+    if (this.nightlyTimer) clearInterval(this.nightlyTimer);
     this.channel.stop();
     this.queue.close();
+  }
+
+  /** Enqueue the nightly librarian at local 03:30 (dedupe = once per day). */
+  checkNightly(now = new Date()): void {
+    const { date, hhmm } = localClock(this.config.timezone, now);
+    if (hhmm !== NIGHTLY_HHMM) return;
+    const { deduped } = this.queue.enqueue(
+      "librarian",
+      { trigger: "nightly" },
+      { dedupeKey: `librarian:${date}` },
+    );
+    if (!deduped) this.logger.log("librarian.nightly_enqueued", { date });
   }
 
   private async onMessage(msg: IncomingMessage): Promise<void> {
@@ -124,6 +140,12 @@ export class Agent {
   }
 
   private async processJob(job: Job): Promise<LlmUsage | void> {
+    if (job.kind === "librarian") {
+      this.enforceSpendCeiling();
+      const { reply, usage } = await this.librarian.refine();
+      await this.channel.send(reply);
+      return usage;
+    }
     if (job.kind !== "capture") {
       throw new Error(`unknown job kind: ${job.kind}`);
     }
@@ -139,7 +161,10 @@ export class Agent {
           llm: this.llm,
           startedAt: this.startedAt,
           persistCategories: this.hooks.persistCategories ?? (() => {}),
-          ...(this.hooks.runLibrarian ? { runLibrarian: this.hooks.runLibrarian } : {}),
+          runLibrarian: async () => {
+            this.enforceSpendCeiling();
+            return this.librarian.refine();
+          },
         });
         if (outcome.inboxNote !== undefined) {
           return this.capture({
